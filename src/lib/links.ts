@@ -9,6 +9,7 @@ export type Domain = {
   host: string;
   root_redirect_url: string | null;
   not_found_url: string | null;
+  keep_path: boolean;
   created_at: Date;
   has_icon: boolean;
   favicon_checked_at: Date | null;
@@ -48,7 +49,7 @@ export type LabelCount = { label: string; n: number };
 /* ---------- Domains ---------- */
 
 // Not d.*: the icon bytes stay out of ordinary queries.
-const DOMAIN_COLUMNS = `d.id, d.host, d.root_redirect_url, d.not_found_url, d.created_at,
+const DOMAIN_COLUMNS = `d.id, d.host, d.root_redirect_url, d.not_found_url, d.keep_path, d.created_at,
   (d.favicon_data is not null) as has_icon, d.favicon_checked_at, d.went_live_at`;
 
 export async function listDomains(): Promise<Domain[]> {
@@ -86,10 +87,11 @@ export async function updateDomain(
   id: number,
   rootRedirect: string | null,
   notFound: string | null,
+  keepPath: boolean,
 ): Promise<void> {
   await query(
-    `update domains set root_redirect_url = $2, not_found_url = $3 where id = $1`,
-    [id, rootRedirect, notFound],
+    `update domains set root_redirect_url = $2, not_found_url = $3, keep_path = $4 where id = $1`,
+    [id, rootRedirect, notFound, keepPath],
   );
 }
 
