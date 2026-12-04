@@ -271,6 +271,13 @@ export default async function DomainsPage({ searchParams }: { searchParams: Prom
                     className={inputClass}
                   />
                   <p className={hint}>Send them to this page instead. Leave blank to show a 404.</p>
+                  <label className="mt-3 flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="keep_path" defaultChecked={d.keep_path} className="mt-1" />
+                    <span>
+                      <span className="font-medium">Keep the path.</span> For a domain that has moved: {d.host}/some-post goes to the same path on the address
+                      above, as a permanent redirect. Real short links and galleries on this domain still win.
+                    </span>
+                  </label>
                 </div>
               </div>
               <div className="mt-4">

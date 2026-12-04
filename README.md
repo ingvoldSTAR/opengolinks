@@ -11,6 +11,7 @@ A small multi-domain link shortener with QR codes, link-in-bio galleries, UTM ta
 - **UTM builder.** Optional `utm_*` fields on each link, with a live preview. The values are added at redirect time, so the stored destination stays clean. A Campaigns page groups clicks by campaign and by source and medium.
 - **Click statistics.** Totals, a 30 day chart, referrers, countries and devices. Bots and link preview crawlers are excluded.
 - **Domain icons.** Each domain shows its icon in the admin, fetched from its main website, with a two-letter mark when none is found.
+- **Moved domains.** A domain whose addresses now live on another site can keep the path: `blog.old.example/some-post` goes on to `new.example/some-post`, with no links to create. See [A domain that has moved](#a-domain-that-has-moved).
 - **Per-domain fallbacks.** A redirect for the bare domain and one for unknown slugs. New domains start with both pointing at the main website (`go.example.com` goes to `example.com`).
 - **Import.** Bring links in from a CSV file, or from an existing account through its API, with a preview before anything is saved. See [Importing links](#importing-links).
 - **People and roles.** Teammates sign in with their own account (GitHub, Google or Microsoft 365) and are admins or members. Admins invite people from the admin by email or link, and can remove them at any time. See [People and sign-in](#people-and-sign-in).
@@ -126,6 +127,15 @@ Each extra domain needs, once:
 3. The domain added on the app's Domains page. This step is manual. The page shows what is left to do and checks whether the domain reaches the app.
 
 Every domain serves the same links table, scoped by host. The admin area answers only on the hosts in `ADMIN_HOSTS`.
+
+### A domain that has moved
+
+For an old domain whose addresses now live on another site (an old blog at `blog.old.example/some-post`, now at `new.example/some-post`): add the domain as above, then on its Domains card set **When a short link does not exist** to the new site's address (`https://new.example`) and tick **Keep the path**.
+
+- Every address on that domain is sent on to the same path and query string on the new site, as a permanent (301) redirect, so search engines follow it. Paths of any depth work (`/2020/05/some-post`), and capitals are kept. A path in the address is used as a prefix: `https://new.example/blog` sends `/some-post` to `https://new.example/blog/some-post`.
+- Real short links and galleries on that domain still win, so a few can be added by hand for addresses that need to go somewhere else.
+- It is set per domain, so it works on any subdomain you add. There is no wildcard: each subdomain has to be added and attached at your host like any other domain.
+- The app does not check that the page exists on the new site, and these redirects are not counted as clicks.
 
 **How "live" is checked.** The server probes each domain's addresses itself (`https://<domain>/api/ping`), but a server often cannot reach its own public addresses, and some DNS setups (an ALIAS, or a flattened CNAME) answer with different addresses depending on who asks. So a failure on the server is not taken as proof. The admin's own browser, which is in the same position as a visitor, is asked as well: if the browser reaches the domain, the card shows it as reachable and stops listing it first, and only if the browser cannot reach it either are the next steps shown. Each card also lists what the server saw at every address.
 

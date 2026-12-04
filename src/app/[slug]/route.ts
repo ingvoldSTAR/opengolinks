@@ -1,6 +1,7 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { findGallery, listItems, recordGalleryEvent } from "@/lib/galleries";
 import { GALLERY_CSP, renderGalleryHtml } from "@/lib/gallery-render";
+import { carriedRedirect } from "@/lib/forward";
 import { hostFromHeaders } from "@/lib/host";
 import { countryFromHeaders, findDomain, recordClick, resolveLink } from "@/lib/links";
 import { withUtm } from "@/lib/utm";
@@ -39,6 +40,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
     }
 
     const domain = await findDomain(host);
+    // A domain that has moved keeps the visitor's path (blog.old.example/post goes to new.example/post).
+    const carried = carriedRedirect(req, host, domain);
+    if (carried) return carried;
     if (domain?.not_found_url) return NextResponse.redirect(domain.not_found_url, 302);
     return new NextResponse("Link not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   }

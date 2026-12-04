@@ -208,7 +208,9 @@ export async function updateDomainAction(_prev: State, fd: FormData): Promise<St
   if (!root.ok) return { error: root.error };
   const nf = parseOptionalUrl(text(fd, "not_found_url"), "Not found redirect");
   if (!nf.ok) return { error: nf.error };
-  await updateDomain(Number(fd.get("id")), root.value, nf.value);
+  const keepPath = fd.get("keep_path") === "on";
+  if (keepPath && !nf.value) return { error: "To keep the path, say where visitors should be sent: fill in the address for short links that do not exist." };
+  await updateDomain(Number(fd.get("id")), root.value, nf.value, keepPath);
   revalidatePath("/admin/domains");
   return { ok: "Saved." };
 }

@@ -188,4 +188,7 @@ create table if not exists invitations (
   emailed_at timestamptz
 );
 create unique index if not exists invitations_email_idx on invitations (lower(email));
+
+-- A domain that has moved: when a short link does not exist, send the visitor to the same path on the "not found" address.
+alter table domains add column if not exists keep_path boolean not null default false;
 `;
