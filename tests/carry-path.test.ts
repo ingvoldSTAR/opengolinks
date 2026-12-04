@@ -35,3 +35,11 @@ test("a target that is not a web address is refused", () => {
   assert.equal(carryPath("javascript:alert(1)", "/x", ""), null);
   assert.equal(carryPath("not a url", "/x", ""), null);
 });
+
+test("last part only: a dated old address keeps just its slug, in front of the target's own path", () => {
+  const opts = { lastPartOnly: true };
+  assert.equal(carryPath("https://new.example/blog", "/2015/12/an-old-post", "", opts), "https://new.example/blog/an-old-post");
+  assert.equal(carryPath("https://new.example/blog/", "/post", "?fbclid=abc", opts), "https://new.example/blog/post?fbclid=abc");
+  assert.equal(carryPath("https://new.example/", "/a/b/c/Slug", "", opts), "https://new.example/Slug");
+  assert.equal(carryPath("https://new.example/blog", "/", "", opts), "https://new.example/blog/");
+});

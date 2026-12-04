@@ -278,6 +278,13 @@ export default async function DomainsPage({ searchParams }: { searchParams: Prom
                       above, as a permanent redirect. Real short links and galleries on this domain still win.
                     </span>
                   </label>
+                  <label className="mt-2 flex items-start gap-2 pl-6 text-sm">
+                    <input type="checkbox" name="keep_slug_only" defaultChecked={d.keep_slug_only} className="mt-1" />
+                    <span>
+                      <span className="font-medium">Only the last part.</span> Drop the rest: {d.host}/2015/12/some-post goes to the address above plus
+                      /some-post. Use this when the new site has no dates or folders in its addresses. A path in the address, such as /blog, is kept in front.
+                    </span>
+                  </label>
                 </div>
               </div>
               <div className="mt-4">

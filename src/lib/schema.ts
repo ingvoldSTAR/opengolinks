@@ -191,4 +191,6 @@ create unique index if not exists invitations_email_idx on invitations (lower(em
 
 -- A domain that has moved: when a short link does not exist, send the visitor to the same path on the "not found" address.
 alter table domains add column if not exists keep_path boolean not null default false;
+-- With keep_path: carry only the last part of the path (the slug), not the whole path.
+alter table domains add column if not exists keep_slug_only boolean not null default false;
 `;

@@ -1,7 +1,7 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { findClickableItem, findGallery, recordGalleryEvent } from "@/lib/galleries";
 import { safeHttpUrl } from "@/lib/gallery-render";
-import { carriedRedirect } from "@/lib/forward";
+import { unknownPathRedirect } from "@/lib/forward";
 import { hostFromHeaders } from "@/lib/host";
 import { countryFromHeaders, findDomain } from "@/lib/links";
 
@@ -11,7 +11,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const host = hostFromHeaders(req.headers);
   // Not a gallery button: on a domain that has moved, this is an old address to carry over (blog.old.example/2020/post).
   const notFound = async () =>
-    carriedRedirect(req, host, await findDomain(host)) ?? new NextResponse("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+    unknownPathRedirect(req, host, await findDomain(host)) ?? new NextResponse("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
   const itemId = /^\d{1,9}$/.test(item) ? Number(item) : null;
   if (itemId === null) return notFound();

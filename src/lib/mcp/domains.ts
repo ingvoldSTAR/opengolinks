@@ -56,6 +56,7 @@ export function registerDomainTools(server: McpServer, ctx: Ctx): void {
           visitors_to_the_root_go_to: d.root_redirect_url,
           visitors_with_a_wrong_link_go_to: d.not_found_url,
           keeps_the_path_when_sending_them_there: d.keep_path,
+          keeps_only_the_last_part_of_the_path: d.keep_slug_only,
         })),
       );
     },
