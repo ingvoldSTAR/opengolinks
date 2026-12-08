@@ -33,6 +33,14 @@ export const MegaphoneIcon = (p: IconProps) => (
     <path d="M18 7a8 8 0 0 1 0 10" />
   </Svg>
 );
+export const ChartIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 20V10" />
+    <path d="M10 20V4" />
+    <path d="M16 20v-7" />
+    <path d="M22 20H2" />
+  </Svg>
+);
 export const GridIcon = (p: IconProps) => (
   <Svg {...p}>
     <rect x="4" y="4" width="7" height="7" rx="1.5" />
