@@ -2,15 +2,17 @@ import { adminsOnly } from "@/lib/gate";
 import Link from "next/link";
 import { CsvImportForm } from "@/components/CsvImportForm";
 import { ImportForm } from "@/components/ImportForm";
+import { ImportTabs } from "@/components/ImportTabs";
 import { ShortenerImportForm } from "@/components/ShortenerImportForm";
 import { listDomains } from "@/lib/links";
 
 export const dynamic = "force-dynamic";
 
-export default async function ImportPage() {
+export default async function ImportPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const denied = await adminsOnly();
   if (denied) return denied;
   const domains = await listDomains();
+  const { tab } = await searchParams;
   return (
     <div className="space-y-6">
       <div>
@@ -36,61 +38,79 @@ export default async function ImportPage() {
         </ol>
       </section>
 
-      <section className="card p-5">
-        <h2 className="text-lg font-extrabold">From Rebrandly</h2>
-        <p className="mt-2 text-sm text-ink/80">
-          Get an API key from your Rebrandly account settings. A key covers one workspace, so repeat this for each workspace.
-        </p>
-        <ImportForm />
-      </section>
-
-      <section className="card p-5">
-        <h2 className="text-lg font-extrabold">From a CSV file</h2>
-        <p className="mt-2 text-sm text-ink/80">
-          The first row names the columns. Save the file as CSV in UTF-8; commas and semicolons both work.
-        </p>
-        <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm text-ink/80 sm:grid-cols-[max-content_1fr]">
-          <dt className="font-mono text-xs leading-5">domain</dt>
-          <dd>Required. A domain already added on the Domains page, such as go.example.com.</dd>
-          <dt className="font-mono text-xs leading-5">slug</dt>
-          <dd>Required. Letters, numbers, hyphens and underscores, up to 64 characters.</dd>
-          <dt className="font-mono text-xs leading-5">destination</dt>
-          <dd>Required. A full http:// or https:// address.</dd>
-          <dt className="font-mono text-xs leading-5">title</dt>
-          <dd>Optional.</dd>
-          <dt className="font-mono text-xs leading-5">utm_source, utm_medium, utm_campaign, utm_term, utm_content</dt>
-          <dd>Optional. Saved as the link&apos;s campaign fields, in lower case.</dd>
-        </dl>
-        <CsvImportForm />
-      </section>
-
-      <section className="card p-5">
-        <h2 className="text-lg font-extrabold">From another shortener</h2>
-        <p className="mt-2 text-sm text-ink/80">
-          Export your links as a CSV (or copy them from a spreadsheet) from Bitly, Short.io, TinyURL or any shortener that can, and bring them
-          onto one of your own domains. Each link keeps its destination, title and creation date, and keeps its old back-half where that is free.
-          When it is done you can download a list of old and new short links, to replace them in documents and emails.
-        </p>
-        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink/80">
-          <li>
-            The first row names the columns. Only the long address is required, under a name such as <code>long_url</code>, <code>destination</code> or{" "}
-            <code>url</code>. Optional: <code>short_url</code> (or <code>slug</code>, <code>domain</code>), <code>title</code>, <code>created</code>, <code>clicks</code>.
-            With no header, one address per line is read as a list.
-          </li>
-          <li>
-            <b>The old short links keep pointing where they do now.</b> You cannot make bit.ly/abc forward to your own domain, because bit.ly owns that
-            domain. Links printed or shared with the old address keep working for as long as the old account does; use the download to switch the ones you can.
-          </li>
-          <li>Safe to run again: links already brought over are skipped, never duplicated or changed.</li>
-        </ul>
-        {domains.length > 0 ? (
-          <ShortenerImportForm domains={domains.map((d) => ({ id: d.id, host: d.host }))} />
-        ) : (
-          <p className="mt-4 text-sm text-mute">
-            Add a domain on the <Link href="/admin/domains" className="text-accent-deep underline">Domains</Link> page first.
-          </p>
-        )}
-      </section>
+      <ImportTabs
+        initial={tab ?? ""}
+        tabs={[
+          {
+            id: "rebrandly",
+            label: "Rebrandly",
+            content: (
+              <>
+                <p className="text-sm text-ink/80">
+                  Get an API key from your Rebrandly account settings. A key covers one workspace, so repeat this for each workspace.
+                </p>
+                <ImportForm />
+              </>
+            ),
+          },
+          {
+            id: "csv",
+            label: "CSV file",
+            content: (
+              <>
+                <p className="text-sm text-ink/80">
+                  The first row names the columns. Save the file as CSV in UTF-8; commas and semicolons both work.
+                </p>
+                <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm text-ink/80 sm:grid-cols-[max-content_1fr]">
+                  <dt className="font-mono text-xs leading-5">domain</dt>
+                  <dd>Required. A domain already added on the Domains page, such as go.example.com.</dd>
+                  <dt className="font-mono text-xs leading-5">slug</dt>
+                  <dd>Required. Letters, numbers, hyphens and underscores, up to 64 characters.</dd>
+                  <dt className="font-mono text-xs leading-5">destination</dt>
+                  <dd>Required. A full http:// or https:// address.</dd>
+                  <dt className="font-mono text-xs leading-5">title</dt>
+                  <dd>Optional.</dd>
+                  <dt className="font-mono text-xs leading-5">utm_source, utm_medium, utm_campaign, utm_term, utm_content</dt>
+                  <dd>Optional. Saved as the link&apos;s campaign fields, in lower case.</dd>
+                </dl>
+                <CsvImportForm />
+              </>
+            ),
+          },
+          {
+            id: "shortener",
+            label: "Another shortener",
+            content: (
+              <>
+                <p className="text-sm text-ink/80">
+                  Export your links as a CSV (or copy them from a spreadsheet) from Bitly, Short.io, TinyURL or any shortener that can, and bring them
+                  onto one of your own domains. Each link keeps its destination, title and creation date, and keeps its old back-half where that is free.
+                  When it is done you can download a list of old and new short links, to replace them in documents and emails.
+                </p>
+                <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink/80">
+                  <li>
+                    The first row names the columns. Only the long address is required, under a name such as <code>long_url</code>, <code>destination</code> or{" "}
+                    <code>url</code>. Optional: <code>short_url</code> (or <code>slug</code>, <code>domain</code>), <code>title</code>, <code>created</code>, <code>clicks</code>.
+                    With no header, one address per line is read as a list.
+                  </li>
+                  <li>
+                    <b>The old short links keep pointing where they do now.</b> You cannot make bit.ly/abc forward to your own domain, because bit.ly owns that
+                    domain. Links printed or shared with the old address keep working for as long as the old account does; use the download to switch the ones you can.
+                  </li>
+                  <li>Safe to run again: links already brought over are skipped, never duplicated or changed.</li>
+                </ul>
+                {domains.length > 0 ? (
+                  <ShortenerImportForm domains={domains.map((d) => ({ id: d.id, host: d.host }))} />
+                ) : (
+                  <p className="mt-4 text-sm text-mute">
+                    Add a domain on the <Link href="/admin/domains" className="text-accent-deep underline">Domains</Link> page first.
+                  </p>
+                )}
+              </>
+            ),
+          },
+        ]}
+      />
 
       <section className="card p-5 text-sm text-ink/80">
         <h2 className="text-lg font-extrabold">Good to know</h2>
