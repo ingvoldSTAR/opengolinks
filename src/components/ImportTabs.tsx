@@ -57,7 +57,7 @@ export function ImportTabs({ tabs, initial }: { tabs: ImportTab[]; initial: stri
               tabIndex={on ? 0 : -1}
               onClick={() => choose(t.id)}
               onKeyDown={(e) => onKeyDown(e, i)}
-              className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm transition-colors ${
+              className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm transition-colors focus-visible:outline-offset-[-3px]! ${
                 on ? "border-ink font-bold text-ink" : "border-transparent font-semibold text-ink/60 hover:text-ink"
               }`}
             >
