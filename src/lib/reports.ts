@@ -112,6 +112,10 @@ export const DIMENSIONS = {
   country: { title: "Countries", sql: "coalesce(c.country, 'Unknown')", botsMeaningful: true },
   // A bot's device is recorded as 'bot', so devices have no bot column and no bot row.
   device: { title: "Devices", sql: "c.device", botsMeaningful: false },
+  // Recorded from the moment this was added; earlier clicks have none and read "Not recorded". Bots are left out like devices.
+  os: { title: "Operating systems", sql: "coalesce(c.os, 'Not recorded')", botsMeaningful: false },
+  browser: { title: "Browsers", sql: "coalesce(c.browser, 'Not recorded')", botsMeaningful: false },
+  language: { title: "Languages", sql: "coalesce(c.language, 'Not recorded')", botsMeaningful: false },
   campaign: { title: "Campaign", sql: "coalesce(l.utm_campaign, '(not set)')", botsMeaningful: true },
   source: { title: "Source", sql: "coalesce(l.utm_source, '(not set)')", botsMeaningful: true },
   medium: { title: "Medium", sql: "coalesce(l.utm_medium, '(not set)')", botsMeaningful: true },
@@ -121,6 +125,8 @@ export const DIMENSIONS = {
 
 export type Dimension = keyof typeof DIMENSIONS;
 export const UTM_DIMENSIONS: Dimension[] = ["campaign", "source", "medium", "content", "term"];
+/** The breakdowns about the visitor's own device, in the order the Reports page offers them. */
+export const VISITOR_DIMENSIONS: Dimension[] = ["device", "os", "browser", "language"];
 
 export function isDimension(value: unknown): value is Dimension {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(DIMENSIONS, value);

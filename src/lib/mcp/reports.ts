@@ -26,7 +26,7 @@ export function registerReportTools(server: McpServer, _ctx: Ctx): void {
     {
       title: "Report on clicks across all links",
       description:
-        "Results across every link for one period: totals, clicks over time, the top links, and breakdowns by referrer, country, device and each campaign-tracking field (campaign, source, medium, content, term). Optionally limited to one domain or one campaign. Use it for questions such as which links or campaigns did best, where traffic came from, or how a month compared. Give `days` for the last N days, or both `from` and `to`; with neither it covers the last 30 days. For one link's own results use get_link.",
+        "Results across every link for one period: totals, clicks over time, the top links, and breakdowns by referrer, country, device, operating system, browser, language and each campaign-tracking field (campaign, source, medium, content, term). Optionally limited to one domain or one campaign. Use it for questions such as which links or campaigns did best, where traffic came from, or how a month compared. Give `days` for the last N days, or both `from` and `to`; with neither it covers the last 30 days. For one link's own results use get_link.",
       inputSchema: {
         days: z.number().int().min(1).max(731).optional().describe("The last N days, today included."),
         from: DAY.optional().describe("First day, with `to`, instead of `days`."),
@@ -47,13 +47,16 @@ export function registerReportTools(server: McpServer, _ctx: Ctx): void {
         filter.domainId = d.id;
       }
 
-      const [totals, buckets, links, referrers, countries, devices, ...utm] = await Promise.all([
+      const [totals, buckets, links, referrers, countries, devices, systems, browsers, languages, ...utm] = await Promise.all([
         reportSummary(filter),
         reportByBucket(filter),
         reportTopLinks(filter, top),
         reportBreakdown(filter, "referrer", top),
         reportBreakdown(filter, "country", top),
         reportBreakdown(filter, "device", top),
+        reportBreakdown(filter, "os", top),
+        reportBreakdown(filter, "browser", top),
+        reportBreakdown(filter, "language", top),
         ...UTM_DIMENSIONS.map((d) => reportBreakdown(filter, d, top)),
       ]);
       const unit = filter.range.grain === "month" ? "month" : "day";
@@ -75,8 +78,11 @@ export function registerReportTools(server: McpServer, _ctx: Ctx): void {
         top_referrers: rows(referrers),
         top_countries: rows(countries),
         top_devices: rows(devices).map(({ label, clicks, qr_scans }) => ({ label, clicks, qr_scans })),
+        top_operating_systems: rows(systems).map(({ label, clicks, qr_scans }) => ({ label, clicks, qr_scans })),
+        top_browsers: rows(browsers).map(({ label, clicks, qr_scans }) => ({ label, clicks, qr_scans })),
+        top_languages: rows(languages).map(({ label, clicks, qr_scans }) => ({ label, clicks, qr_scans })),
         by_campaign_tracking: Object.fromEntries(UTM_DIMENSIONS.map((d, i) => [d, rows(utm[i])])),
-        note: `Clicks are visits by people. Bots and link-preview crawlers are counted apart as bot_clicks and never in clicks. qr_scans are the clicks that came through a QR code made by this app (older printed codes carry no marker, so their scans count as ordinary clicks) and are part of clicks. "Direct or QR" means no referrer was sent. Countries read Unknown when the host sends none. Days start at midnight ${appTimezone()}; periods over 92 days are grouped by month. There are no unique visitors: the same person opening a link twice counts twice. Each list shows the top ${top} rows by clicks.`,
+        note: `Clicks are visits by people. Bots and link-preview crawlers are counted apart as bot_clicks and never in clicks. qr_scans are the clicks that came through a QR code made by this app (older printed codes carry no marker, so their scans count as ordinary clicks) and are part of clicks. "Direct or QR" means no referrer was sent. Countries read Unknown when the host sends none. Operating system, browser and language are broad names taken from the visitor's browser when the click happened; clicks from before they were recorded read "Not recorded" and cannot be filled in, and bots are left out of them. Days start at midnight ${appTimezone()}; periods over 92 days are grouped by month. There are no unique visitors: the same person opening a link twice counts twice. Each list shows the top ${top} rows by clicks.`,
       });
     },
   );

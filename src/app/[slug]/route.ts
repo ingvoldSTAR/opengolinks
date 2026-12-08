@@ -52,6 +52,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
       referrer: req.headers.get("referer"),
       country,
       userAgent: req.headers.get("user-agent"),
+      acceptLanguage: req.headers.get("accept-language"),
       via,
     }).catch((err) => console.error("click not recorded", err)),
   );

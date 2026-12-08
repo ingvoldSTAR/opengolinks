@@ -7,6 +7,7 @@ import { appTimezone } from "@/lib/timezone";
 import {
   DIMENSIONS,
   UTM_DIMENSIONS,
+  VISITOR_DIMENSIONS,
   isDimension,
   parseReportQuery,
   reportBreakdown,
@@ -23,7 +24,7 @@ const card = "card p-5";
 const TOP = 10;
 const nf = new Intl.NumberFormat("en-GB");
 
-type Params = { range?: string; from?: string; to?: string; d?: string; c?: string; utm?: string };
+type Params = { range?: string; from?: string; to?: string; d?: string; c?: string; utm?: string; v?: string };
 
 function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
@@ -31,6 +32,18 @@ function first(v: string | string[] | undefined): string | undefined {
 
 function dayLabel(day: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+const languageNames = new Intl.DisplayNames("en", { type: "language", fallback: "code" });
+/** "en" reads as English; anything that is not a language code ("Unknown", "Not recorded") is left as it is. */
+function languageLabel(code: string): string {
+  if (!/^[a-z]{2,3}$/.test(code)) return code;
+  try {
+    const name = languageNames.of(code);
+    return name && name !== code ? `${name} (${code})` : code;
+  } catch {
+    return code;
+  }
 }
 
 function Tile({ label, value, note }: { label: string; value: number; note?: string }) {
@@ -44,7 +57,23 @@ function Tile({ label, value, note }: { label: string; value: number; note?: str
 }
 
 /** Clicks per label with its share of all counted clicks, and the bots seen under the same label. */
-function Breakdown({ title, rows, total, showBots, tabs }: { title: string; rows: BreakdownRow[]; total: number; showBots: boolean; tabs?: React.ReactNode }) {
+function Breakdown({
+  title,
+  rows,
+  total,
+  showBots,
+  tabs,
+  note,
+  labelOf,
+}: {
+  title: string;
+  rows: BreakdownRow[];
+  total: number;
+  showBots: boolean;
+  tabs?: React.ReactNode;
+  note?: string;
+  labelOf?: (label: string) => string;
+}) {
   return (
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -63,7 +92,7 @@ function Breakdown({ title, rows, total, showBots, tabs }: { title: string; rows
         <tbody>
           {rows.map((r) => (
             <tr key={r.label} className="border-t border-line">
-              <td className="max-w-[16rem] truncate py-2 pr-3" title={r.label}>{r.label}</td>
+              <td className="max-w-[16rem] truncate py-2 pr-3" title={r.label}>{labelOf ? labelOf(r.label) : r.label}</td>
               <td className="py-2 text-right font-semibold tabular-nums">{nf.format(r.human)}</td>
               <td className="py-2 text-right tabular-nums text-mute">{total > 0 ? `${Math.round((r.human / total) * 100)}%` : ""}</td>
               {showBots && <td className="py-2 text-right tabular-nums text-mute">{nf.format(r.bots)}</td>}
@@ -76,17 +105,20 @@ function Breakdown({ title, rows, total, showBots, tabs }: { title: string; rows
           )}
         </tbody>
       </table>
+      {note && <p className="mt-3 text-xs text-mute">{note}</p>}
     </section>
   );
 }
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const raw = await searchParams;
-  const sp: Params = { range: first(raw.range), from: first(raw.from), to: first(raw.to), d: first(raw.d), c: first(raw.c), utm: first(raw.utm) };
+  const sp: Params = { range: first(raw.range), from: first(raw.from), to: first(raw.to), d: first(raw.d), c: first(raw.c), utm: first(raw.utm), v: first(raw.v) };
   const filter = parseReportQuery(sp);
   const utm: Dimension = isDimension(sp.utm) && UTM_DIMENSIONS.includes(sp.utm) ? sp.utm : "campaign";
 
-  const [domains, campaigns, totals, buckets, topLinks, referrers, countries, devices, utmRows] = await Promise.all([
+  const visitor: Dimension = isDimension(sp.v) && VISITOR_DIMENSIONS.includes(sp.v) ? sp.v : "device";
+
+  const [domains, campaigns, totals, buckets, topLinks, referrers, countries, visitorRows, utmRows] = await Promise.all([
     listDomains(),
     listCampaigns(),
     reportSummary(filter),
@@ -94,7 +126,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     reportTopLinks(filter, TOP),
     reportBreakdown(filter, "referrer", TOP),
     reportBreakdown(filter, "country", TOP),
-    reportBreakdown(filter, "device", TOP),
+    reportBreakdown(filter, visitor, TOP),
     reportBreakdown(filter, utm, TOP),
   ]);
 
@@ -108,6 +140,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   }
   if (filter.domainId) carried.set("d", String(filter.domainId));
   if (filter.campaign) carried.set("c", filter.campaign);
+  // Each tab keeps the other's choice when it is clicked.
+  if (utm !== "campaign") carried.set("utm", utm);
+  if (visitor !== "device") carried.set("v", visitor);
   const withParams = (extra: Record<string, string>) => {
     const p = new URLSearchParams(carried);
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
@@ -187,7 +222,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               {csv("days", filter.range.grain === "month" ? "Months" : "Days")}
               {csv("referrer", "Referrers")}
               {csv("country", "Countries")}
-              {csv("device", "Devices")}
+              {VISITOR_DIMENSIONS.map((d) => csv(d, DIMENSIONS[d].title))}
               {UTM_DIMENSIONS.map((d) => csv(d, `UTM ${DIMENSIONS[d].title.toLowerCase()}`))}
             </ul>
           </details>
@@ -255,7 +290,28 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="grid gap-6 lg:grid-cols-2">
         <Breakdown title="Referrers" rows={referrers} total={totals.human} showBots />
         <Breakdown title="Countries" rows={countries} total={totals.human} showBots />
-        <Breakdown title="Devices" rows={devices} total={totals.human} showBots={false} />
+        <Breakdown
+          title="Visitors"
+          rows={visitorRows}
+          total={totals.human}
+          showBots={false}
+          labelOf={visitor === "language" ? languageLabel : undefined}
+          note={visitor === "device" ? undefined : "Recorded from the day this was added. Earlier clicks read Not recorded and cannot be filled in."}
+          tabs={
+            <nav aria-label="Visitor detail" className="flex flex-wrap gap-1 text-xs">
+              {VISITOR_DIMENSIONS.map((d) => (
+                <Link
+                  key={d}
+                  href={`/admin/reports?${withParams({ v: d })}`}
+                  aria-current={d === visitor ? "true" : undefined}
+                  className={`rounded-md px-2 py-1 font-semibold ${d === visitor ? "bg-ink text-white" : "text-ink/70 hover:bg-ink/5"}`}
+                >
+                  {{ device: "Device", os: "System", browser: "Browser", language: "Language" }[d as "device" | "os" | "browser" | "language"]}
+                </Link>
+              ))}
+            </nav>
+          }
+        />
         <Breakdown
           title="Campaign tracking"
           rows={utmRows}
