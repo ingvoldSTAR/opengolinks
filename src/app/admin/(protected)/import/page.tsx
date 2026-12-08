@@ -2,6 +2,7 @@ import { adminsOnly } from "@/lib/gate";
 import Link from "next/link";
 import { CsvImportForm } from "@/components/CsvImportForm";
 import { ImportForm } from "@/components/ImportForm";
+import { ShortenerImportForm } from "@/components/ShortenerImportForm";
 import { listDomains } from "@/lib/links";
 
 export const dynamic = "force-dynamic";
@@ -15,8 +16,9 @@ export default async function ImportPage() {
       <div>
         <h1 className="text-4xl font-extrabold tracking-tight">Import links</h1>
         <p className="mt-1 text-sm text-mute">
-          Bring links in from Rebrandly or from a CSV file. Both keep each link&apos;s domain and slug, so printed QR codes and shared
-          links keep working once the domain&apos;s DNS points to this app. Run an import before you switch a domain&apos;s DNS.
+          Bring links in from Rebrandly or from a CSV file, which keep each link&apos;s domain and slug, so printed QR codes and shared
+          links keep working once the domain&apos;s DNS points to this app. Run those before you switch a domain&apos;s DNS. Links from
+          another shortener, such as Bitly, move onto one of your own domains instead.
         </p>
       </div>
 
@@ -60,6 +62,34 @@ export default async function ImportPage() {
           <dd>Optional. Saved as the link&apos;s campaign fields, in lower case.</dd>
         </dl>
         <CsvImportForm />
+      </section>
+
+      <section className="card p-5">
+        <h2 className="text-lg font-extrabold">From another shortener</h2>
+        <p className="mt-2 text-sm text-ink/80">
+          Export your links as a CSV (or copy them from a spreadsheet) from Bitly, Short.io, TinyURL or any shortener that can, and bring them
+          onto one of your own domains. Each link keeps its destination, title and creation date, and keeps its old back-half where that is free.
+          When it is done you can download a list of old and new short links, to replace them in documents and emails.
+        </p>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink/80">
+          <li>
+            The first row names the columns. Only the long address is required, under a name such as <code>long_url</code>, <code>destination</code> or{" "}
+            <code>url</code>. Optional: <code>short_url</code> (or <code>slug</code>, <code>domain</code>), <code>title</code>, <code>created</code>, <code>clicks</code>.
+            With no header, one address per line is read as a list.
+          </li>
+          <li>
+            <b>The old short links keep pointing where they do now.</b> You cannot make bit.ly/abc forward to your own domain, because bit.ly owns that
+            domain. Links printed or shared with the old address keep working for as long as the old account does; use the download to switch the ones you can.
+          </li>
+          <li>Safe to run again: links already brought over are skipped, never duplicated or changed.</li>
+        </ul>
+        {domains.length > 0 ? (
+          <ShortenerImportForm domains={domains.map((d) => ({ id: d.id, host: d.host }))} />
+        ) : (
+          <p className="mt-4 text-sm text-mute">
+            Add a domain on the <Link href="/admin/domains" className="text-accent-deep underline">Domains</Link> page first.
+          </p>
+        )}
       </section>
 
       <section className="card p-5 text-sm text-ink/80">

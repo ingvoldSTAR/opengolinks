@@ -1,10 +1,10 @@
 "use client";
 
-import { createContext, useActionState, useContext, useEffect, useTransition } from "react";
+import { createContext, useActionState, useContext, useEffect, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { useDrawer } from "./Drawer";
 
-export type FormState = { error?: string; ok?: string; details?: string[] } | undefined;
+export type FormState = { error?: string; ok?: string; details?: string[]; download?: { filename: string; content: string } } | undefined;
 type Action = (prev: FormState, formData: FormData) => Promise<FormState>;
 
 const PendingContext = createContext(false);
@@ -53,6 +53,7 @@ export function ActionForm({
           {state.ok}
         </p>
       )}
+      {state?.download && <DownloadLink file={state.download} />}
       {state?.details && state.details.length > 0 && (
         <ul className="mt-3 max-h-72 list-disc space-y-1 overflow-auto rounded-lg bg-ground py-3 pl-8 pr-4 text-sm text-ink/80">
           {state.details.map((d, i) => (
@@ -61,6 +62,26 @@ export function ActionForm({
         </ul>
       )}
     </form>
+  );
+}
+
+/** A file made by the action, offered as a download without another request. */
+function DownloadLink({ file }: { file: { filename: string; content: string } }) {
+  // Made in an effect, so the address is only revoked when the link goes away (React runs effects twice in development,
+  // and an address made while rendering would be revoked before it could be used).
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const made = URL.createObjectURL(new Blob([file.content], { type: "text/csv;charset=utf-8" }));
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [file]);
+  if (!url) return null;
+  return (
+    <p className="mt-3 text-sm">
+      <a href={url} download={file.filename} className="font-semibold text-accent-deep underline">
+        Download {file.filename}
+      </a>
+    </p>
   );
 }
 
