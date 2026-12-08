@@ -13,11 +13,14 @@ import { cleanDark, cleanLight, saveQrColours, type QrKind } from "@/lib/qrColou
 import { loginSucceeded, startLoginAttempt } from "@/lib/ratelimit";
 import { CSV_MAX_BYTES, csvRecords } from "@/lib/csv";
 import { planImport, type ImportRecord } from "@/lib/import";
+import { toCsv } from "@/lib/csvExport";
+import { SHORTENER_MAX_BYTES, planConversion, readExport } from "@/lib/shortenerImport";
 import {
   SlugTakenError,
   createLink,
   deleteDomain,
   deleteLink,
+  existingImportSet,
   existingLinkMap,
   importLinks,
   listDomains,
@@ -57,7 +60,7 @@ import {
   randomSlug,
 } from "@/lib/validate";
 
-type State = { error?: string; ok?: string; details?: string[] } | undefined;
+type State = { error?: string; ok?: string; details?: string[]; download?: { filename: string; content: string } } | undefined;
 
 const text = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 const utmFromForm = (fd: FormData): Utm =>
@@ -341,6 +344,79 @@ export async function importCsvAction(_prev: State, fd: FormData): Promise<State
     dryRun,
     notes: parsed.ignoredColumns.length > 0 ? [`Ignored columns: ${parsed.ignoredColumns.join(", ")}.`] : [],
   });
+}
+
+/**
+ * One-off import from another link shortener (Bitly, Short.io, TinyURL and others): a CSV export or a pasted list.
+ * The links are created on one of this app's domains, keeping each old back-half where possible.
+ */
+export async function importShortenerAction(_prev: State, fd: FormData): Promise<State> {
+  await requireAdmin();
+  const denied = await adminOnlyError();
+  if (denied) return denied;
+
+  const domainId = Number(fd.get("domain_id"));
+  const domains = new Map((await listDomains()).map((d) => [d.host, d.id]));
+  if (!Number.isInteger(domainId) || ![...domains.values()].includes(domainId)) return { error: "Choose the domain the links should go on. Add it on the Domains page first if it is not listed." };
+  const keepBackHalves = fd.get("back_halves") !== "new";
+  const dryRun = fd.get("dry_run") === "on";
+  const liftUtm = fd.get("lift_utm") === "on";
+
+  const file = fd.get("file");
+  let raw = "";
+  if (file instanceof File && file.size > 0) {
+    if (file.size > SHORTENER_MAX_BYTES) return { error: `That file is over ${Math.round(SHORTENER_MAX_BYTES / 1000)} KB. Split it and import the parts one at a time.` };
+    raw = await file.text();
+  } else {
+    raw = String(fd.get("pasted") ?? "");
+    if (raw.length > SHORTENER_MAX_BYTES) return { error: `That is over ${Math.round(SHORTENER_MAX_BYTES / 1000)} KB of text. Split it and import the parts one at a time.` };
+  }
+
+  const read = readExport(raw);
+  if (!read.ok) return { error: read.error };
+
+  let plan: ReturnType<typeof planConversion>;
+  let created: number;
+  try {
+    plan = planConversion(read.links, domains, await existingLinkMap(), await existingImportSet(), { targetDomainId: domainId, keepBackHalves, liftUtm });
+    created = dryRun ? plan.create.length : await importLinks(plan.create);
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : "unknown error";
+    console.error("[import] shortener import failed:", reason);
+    return { error: `The ${read.links.length} links could not be ${dryRun ? "checked" : "saved"}: ${reason.slice(0, 200)}. Links saved before the problem are kept, and running the import again is safe.` };
+  }
+  if (!dryRun) {
+    revalidatePath("/admin");
+    revalidatePath("/admin/campaigns");
+  }
+
+  const perDomain = new Map<string, number>();
+  for (const l of plan.create) perDomain.set(l.host, (perDomain.get(l.host) ?? 0) + 1);
+  const details: string[] = [`Read ${plural(read.links.length, "link", "links")}.`];
+  for (const [host, n] of perDomain) details.push(`${host}: ${n} ${dryRun ? "to import" : "imported"}`);
+  if (plan.renamed) details.push(`${plan.renamed} get a new back-half, because the old one could not be kept here (taken, or it uses characters this app does not support).`);
+  if (!read.hasShortAddresses) details.push("The list has no short addresses, so every link gets a new random back-half.");
+  if (plan.alreadyThere) details.push(`${plan.alreadyThere} already here (skipped).`);
+  if (plan.utmLifted) details.push(`${plan.utmLifted} had utm_ values in the destination, moved to the campaign fields.`);
+  if (read.ignoredColumns.length) details.push(`Columns not used: ${read.ignoredColumns.join(", ")}.`);
+  for (const s of plan.skipped.slice(0, SHOW_LIMIT)) details.push(`${s.link}: skipped, ${s.reason}.`);
+  if (plan.skipped.length > SHOW_LIMIT) details.push(`...and ${plan.skipped.length - SHOW_LIMIT} more skipped.`);
+
+  // The old-to-new list is what you need to replace links in documents and emails. It exists only for a real import that
+  // created something, because a preview cannot know the random back-halves it will hand out.
+  const download = dryRun || plan.create.length === 0
+    ? undefined
+    : {
+        filename: "old-to-new-links.csv",
+        content: toCsv(
+          ["Old short link", "New short link", "Destination", "Back-half"],
+          plan.create.map((l) => [l.from ?? "", `${l.host}/${l.slug}`, l.destination, l.renamed || !l.from ? "new" : "kept"]),
+        ),
+      };
+
+  return dryRun
+    ? { ok: `Preview only: ${plural(created, "link", "links")} would be imported. Untick "Preview only" and press Import to do it.`, details }
+    : { ok: `Imported ${plural(created, "link", "links")}.`, details, download };
 }
 
 /* ---------- Galleries (link-in-bio pages) ---------- */

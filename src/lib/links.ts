@@ -1,6 +1,7 @@
 import { query } from "./db";
 import { appTimezone } from "./timezone";
 import { GALLERY_MARKER } from "./import";
+import { importedFrom } from "./shortenerImport";
 import { randomSlug } from "./validate";
 import type { Utm } from "./utm";
 import { browserFromUserAgent, languageFromAcceptLanguage, osFromUserAgent } from "./userAgent";
@@ -364,6 +365,17 @@ export async function existingLinkMap(): Promise<Map<string, string>> {
     [GALLERY_MARKER],
   );
   return new Map(rows.map((r) => [r.domain_id + "/" + r.slug, r.destination_url]));
+}
+
+/** `${domainId}|${old address}` for every link a previous import brought over from another shortener, so a second run does not duplicate them. */
+export async function existingImportSet(): Promise<Set<string>> {
+  const rows = await query<{ domain_id: number; notes: string }>(`select domain_id, notes from links where notes like 'Imported from %'`);
+  const set = new Set<string>();
+  for (const r of rows) {
+    const from = importedFrom(r.notes);
+    if (from) set.add(r.domain_id + "|" + from);
+  }
+  return set;
 }
 
 export type ImportRow = {

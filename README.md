@@ -14,7 +14,7 @@ A small multi-domain link shortener with QR codes, link-in-bio galleries, UTM ta
 - **Domain icons.** Each domain shows its icon in the admin, fetched from its main website, with a two-letter mark when none is found.
 - **Moved domains.** A domain whose addresses now live on another site can keep the path: `blog.old.example/some-post` goes on to `new.example/some-post`, with no links to create. See [A domain that has moved](#a-domain-that-has-moved).
 - **Per-domain fallbacks.** A redirect for the bare domain and one for unknown slugs. New domains start with both pointing at the main website (`go.example.com` goes to `example.com`).
-- **Import.** Bring links in from a CSV file, or from an existing account through its API, with a preview before anything is saved. See [Importing links](#importing-links).
+- **Import.** Bring links in from a CSV file, from Rebrandly through its API, or from another shortener such as Bitly through an export, with a preview before anything is saved. See [Importing links](#importing-links).
 - **People and roles.** Teammates sign in with their own account (GitHub, Google or Microsoft 365) and are admins or members. Admins invite people from the admin by email or link, and can remove them at any time. See [People and sign-in](#people-and-sign-in).
 - **AI agents.** The app is also an MCP server, so Claude or any other MCP-capable agent can create links, fetch QR codes and read results, signed in as a person and with that person's permissions. It can never delete anything. See [Connecting an AI agent](#connecting-an-ai-agent-mcp).
 - **Domain checks.** The Domains page tells you whether each domain really reaches the app, and what to do if not.
@@ -171,7 +171,7 @@ Nothing can delete a link, gallery or domain through it, and a link's domain and
 
 ## Importing links
 
-Admin, Import brings existing links in from a CSV file or from Rebrandly. Both sources follow the same rules:
+Admin, Import brings existing links in from a CSV file, from Rebrandly, or from another shortener. The CSV file and Rebrandly follow the same rules (the shortener import has its own, described [below](#importing-from-another-shortener-bitly-shortio-tinyurl-and-others)):
 
 - **Preview first.** "Preview only" is ticked by default. A preview reads everything and applies the rules, then reports what would happen and saves nothing. Check the report, then untick the box and import.
 - **Domains must be added first.** Each domain has to be on the Domains page. Links on any other domain are not imported, and the report says which.
@@ -210,6 +210,18 @@ Paste a Rebrandly API key. A key covers one workspace, so repeat the import with
 - Title and creation date are kept. A note on each link records where it came from and Rebrandly's click total.
 - Rebrandly's documentation disagrees on the page size (25 or 100), so the importer asks for 100 and falls back to 25. It stops at 20,000 links; run it again once that batch is imported.
 - The importer has been run against the real Rebrandly API. `REBRANDLY_API_BASE` exists only so tests can point it at a local fake. Leave it unset.
+
+### Importing from another shortener (Bitly, Short.io, TinyURL and others)
+
+Upload a CSV export (or paste one, or paste a list with one address per line), choose which of your domains the links should go on, run a preview, then untick "Preview only" to import. Unlike the two sources above, the links move onto a domain of yours, so the domain is chosen rather than read from the file.
+
+- **Columns.** The first row names them. Only the long (destination) address is required, under a name such as `long_url`, `destination` or `url`. Also read when present: `short_url` (or `slug` / `back_half`, and `domain`), `title`, `created`, `clicks`. Comma, semicolon and tab separators all work, so a copy from a spreadsheet can be pasted. Other columns are ignored and listed. Up to 800 KB or 20,000 links per import.
+- **Back-halves.** By default each old back-half is kept when it is free (`bit.ly/3AbcDe` becomes `your-domain/3abcde`; slugs here are lower case). When it cannot be kept (taken, a duplicate that differs only by capitals, unsupported characters, reserved word) the link gets a new random one, and the report says how many. You can also choose a new random back-half for every link.
+- **Old addresses on your own domains** stay on that domain with the same back-half (the CSV and Rebrandly rules apply: an existing link is never changed, and one that cannot keep its address is listed as skipped).
+- **What it cannot do.** The old short links keep pointing where they do now: nobody can make `bit.ly/abc` forward to a domain they do not own. They work for as long as the old account does. After a real import, the page offers an **old-to-new-links.csv** download (old short link, new short link, destination, whether the back-half was kept) to replace links in documents, emails and web pages. A preview has no download, because it cannot know the random back-halves.
+- Safe to run again: the note on each imported link records the old address, and links already brought over are skipped.
+- Title and creation date are kept, and `utm_` values can be moved into the campaign fields (on by default). Click history does not come across; a note records the old click total when the file has one.
+- Tested against made-up exports in the formats above, not against real Bitly or Short.io files, whose column names may differ. If a file is refused, the message lists the names it found.
 
 ## How it works
 
