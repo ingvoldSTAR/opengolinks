@@ -3,6 +3,7 @@ import { appTimezone } from "./timezone";
 import { GALLERY_MARKER } from "./import";
 import { randomSlug } from "./validate";
 import type { Utm } from "./utm";
+import { browserFromUserAgent, languageFromAcceptLanguage, osFromUserAgent } from "./userAgent";
 
 export type Domain = {
   id: number;
@@ -241,11 +242,24 @@ export function countryFromHeaders(h: { get(name: string): string | null }): str
 
 export async function recordClick(
   linkId: number,
-  info: { referrer: string | null; country: string | null; userAgent: string | null; via?: string | null },
+  info: { referrer: string | null; country: string | null; userAgent: string | null; acceptLanguage?: string | null; via?: string | null },
 ): Promise<void> {
+  const device = deviceFromUserAgent(info.userAgent);
+  // A bot's system, browser and language say nothing about people, so they are left empty.
+  const human = device !== "bot";
   await query(
-    `insert into clicks (link_id, referrer, country, device, via) values ($1, $2, $3, $4, $5)`,
-    [linkId, referrerHost(info.referrer), info.country, deviceFromUserAgent(info.userAgent), info.via ?? null],
+    `insert into clicks (link_id, referrer, country, device, via, os, browser, language) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      linkId,
+      referrerHost(info.referrer),
+      info.country,
+      device,
+      info.via ?? null,
+      // Visitors the parser cannot place are stored as Other / Unknown, so a blank means the click came before this was recorded.
+      human ? (osFromUserAgent(info.userAgent) ?? "Other") : null,
+      human ? (browserFromUserAgent(info.userAgent) ?? "Other") : null,
+      human ? (languageFromAcceptLanguage(info.acceptLanguage) ?? "Unknown") : null,
+    ],
   );
 }
 

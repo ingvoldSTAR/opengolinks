@@ -196,4 +196,10 @@ alter table domains add column if not exists keep_slug_only boolean not null def
 
 -- Reports look at clicks across every link in a period, so they need to find clicks by time alone.
 create index if not exists clicks_time_idx on clicks (clicked_at);
+
+-- Operating system, browser and language of the visitor, recorded as broad names when the click happens.
+-- Clicks from before this was added have none of these (they cannot be worked out afterwards).
+alter table clicks add column if not exists os text;
+alter table clicks add column if not exists browser text;
+alter table clicks add column if not exists language text;
 `;

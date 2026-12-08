@@ -10,7 +10,7 @@ The app has a built-in MCP server, so an AI agent (Claude, or any other MCP clie
 | `search_links` | Find links by words, domain or campaign | no |
 | `get_link` | One link with 30 days of clicks, QR scans, top referrers, countries, devices | no |
 | `list_campaigns` | Campaign totals | no |
-| `get_report` | Results across all links for a period: totals, clicks over time, top links, and referrers, countries, devices and campaign-tracking fields, optionally for one domain or campaign. Bots are shown apart | no |
+| `get_report` | Results across all links for a period: totals, clicks over time, top links, and referrers, countries, devices, operating systems, browsers, languages and campaign-tracking fields, optionally for one domain or campaign. Bots are shown apart | no |
 | `create_link` | New short link, with UTM values | adds |
 | `update_link` | Change destination, title, notes, redirect type, UTM values | changes |
 | `get_qr_code` | The QR code as a PNG image or SVG, in the saved colours | no |
