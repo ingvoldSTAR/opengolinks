@@ -10,6 +10,7 @@ The app has a built-in MCP server, so an AI agent (Claude, or any other MCP clie
 | `search_links` | Find links by words, domain or campaign | no |
 | `get_link` | One link with 30 days of clicks, QR scans, top referrers, countries, devices | no |
 | `list_campaigns` | Campaign totals | no |
+| `get_report` | Results across all links for a period: totals, clicks over time, top links, and referrers, countries, devices and campaign-tracking fields, optionally for one domain or campaign. Bots are shown apart | no |
 | `create_link` | New short link, with UTM values | adds |
 | `update_link` | Change destination, title, notes, redirect type, UTM values | changes |
 | `get_qr_code` | The QR code as a PNG image or SVG, in the saved colours | no |
@@ -56,7 +57,8 @@ Adding a domain end to end then becomes: ask the agent to add it, create the DNS
 ## Things to try
 
 - "Create a link on go.example.com to https://example.com/spring with campaign spring-launch, source newsletter, and show me its QR code."
-- "Which links got the most clicks in the last week? Which campaign is doing best?"
+- "Which links got the most clicks in the last week? Which campaign is doing best?" (`get_report`)
+- "Compare last month's clicks with the month before, by source, for go.example.com."
 - "Change the destination of go.example.com/payroll to the new page."
 - "Make the QR code for that link dark blue on a transparent background." (It should ask whether to apply that to every code on the domain.)
 - "Add go.newbrand.com and tell me what is left to do, then check whether it is live." (Admins only.)

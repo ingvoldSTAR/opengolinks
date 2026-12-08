@@ -1,5 +1,6 @@
 import { DomainKey } from "@/components/DomainTag";
 import Link from "next/link";
+import { botClicksForLink } from "@/lib/reports";
 import { appTimezone } from "@/lib/timezone";
 import { notFound } from "next/navigation";
 import { ActionForm, ConfirmButton, SubmitButton } from "@/components/forms";
@@ -42,13 +43,14 @@ export default async function LinkPage({
   const link = Number.isInteger(Number(id)) ? await getLink(Number(id)) : null;
   if (!link) notFound();
 
-  const [days, refs, countries, devices, scans, qrColours] = await Promise.all([
+  const [days, refs, countries, devices, scans, qrColours, bots] = await Promise.all([
     clicksByDay(link.id),
     topReferrers(link.id),
     topCountries(link.id),
     topDevices(link.id),
     qrScanCounts(link.id),
     getQrColours("link", link.id),
+    botClicksForLink(link.id),
   ]);
   const url = shortUrl(link.host, link.slug);
 
@@ -138,7 +140,9 @@ export default async function LinkPage({
               <TopList title="Countries" rows={countries} />
               <TopList title="Devices" rows={devices} />
             </div>
-            <p className="mt-4 text-xs text-mute">Bots and link preview crawlers are not counted. Days follow {appTimezone()} time.</p>
+            <p className="mt-4 text-xs text-mute">
+              Bots and link preview crawlers are not counted ({bots} so far). Days follow {appTimezone()} time. See <Link href="/admin/reports" className="text-accent-deep hover:underline">Reports</Link> for all links at once.
+            </p>
           </section>
         </div>
       </div>

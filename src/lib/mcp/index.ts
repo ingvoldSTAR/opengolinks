@@ -3,6 +3,7 @@ import { APP_NAME, APP_SLUG } from "../brand";
 import { registerDomainTools } from "./domains";
 import { registerLinkTools } from "./links";
 import { registerQrTools } from "./qr";
+import { registerReportTools } from "./reports";
 import type { Ctx } from "./util";
 
 const INSTRUCTIONS = `${APP_NAME} is a self-hosted link shortener for a team's domains: short links, QR codes that count scans apart from clicks, campaign (UTM) reporting, and link-in-bio galleries.
@@ -16,6 +17,7 @@ export function createMcpServer(ctx: Ctx): McpServer {
   const server = new McpServer({ name: APP_SLUG, version: "1.0.0" }, { instructions: INSTRUCTIONS });
   registerLinkTools(server, ctx);
   registerQrTools(server, ctx);
+  registerReportTools(server, ctx);
   registerDomainTools(server, ctx);
   return server;
 }

@@ -9,6 +9,7 @@ A small multi-domain link shortener with QR codes, link-in-bio galleries, UTM ta
 - **QR codes.** For every link and gallery, as SVG or PNG (512 to 4096 px), with error correction level and colour options. Codes downloaded from the app carry a `?qr=1` marker, so scans are counted apart from clicks.
 - **Galleries.** A small branded page at a slug (`go.example.com/team`) with a title, bio, picture, buttons, social icons, images and a YouTube video. Colours and button shape are adjustable, and each button click is counted.
 - **UTM builder.** Optional `utm_*` fields on each link, with a live preview. The values are added at redirect time, so the stored destination stays clean. A Campaigns page groups clicks by campaign and by source and medium.
+- **Reports.** One page for every link at once, over a period you choose (7, 30 or 90 days, 12 months, or any dates up to two years), optionally for one domain or campaign: totals, clicks over time, top links, and breakdowns by referrer, country, device and each campaign-tracking field. Bots are shown beside the clicks and never counted in them, every table downloads as CSV, and an AI agent can read the same report over MCP. See [How clicks are counted](#how-clicks-are-counted).
 - **Click statistics.** Totals, a 30 day chart, referrers, countries and devices. Bots and link preview crawlers are excluded.
 - **Domain icons.** Each domain shows its icon in the admin, fetched from its main website, with a two-letter mark when none is found.
 - **Moved domains.** A domain whose addresses now live on another site can keep the path: `blog.old.example/some-post` goes on to `new.example/some-post`, with no links to create. See [A domain that has moved](#a-domain-that-has-moved).
@@ -127,6 +128,15 @@ Each extra domain needs, once:
 3. The domain added on the app's Domains page. This step is manual. The page shows what is left to do and checks whether the domain reaches the app.
 
 Every domain serves the same links table, scoped by host. The admin area answers only on the hosts in `ADMIN_HOSTS`.
+
+### How clicks are counted
+
+- A click is one visit to a short link. The same person opening it twice counts twice: the app does not identify visitors, so there are no unique-visitor numbers.
+- Visits by bots and link-preview crawlers (Slack, WhatsApp, LinkedIn, Facebook and similar, recognised by their user agent) are recorded, shown apart as **bot clicks**, and left out of every click count.
+- **QR scans** are the clicks that came through a QR code downloaded from the app, which carries a `?qr=1` marker. They are part of the clicks. Codes printed before that was added carry no marker, so their scans count as ordinary clicks.
+- **Direct or QR** as a referrer means none was sent (a typed address, most apps, and QR scans). Countries come from a header the host's network adds (`cf-ipcountry` or `x-vercel-ip-country`) and read **Unknown** when it does not send one: check a real link's results once the app is live.
+- Days start at midnight in the `TIMEZONE` time zone (UTC by default). A report over more than 92 days is grouped by month.
+- The numbers will not match Google Analytics: it counts only visits that loaded the destination page's script, while this counts every redirect.
 
 ### A domain that has moved
 

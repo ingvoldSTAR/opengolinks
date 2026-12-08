@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { GlobeIcon, GridIcon, LinkIcon, MegaphoneIcon, SlidersIcon, UploadIcon, UsersIcon } from "./Icons";
+import { ChartIcon, GlobeIcon, GridIcon, LinkIcon, MegaphoneIcon, SlidersIcon, UploadIcon, UsersIcon } from "./Icons";
 
 const ITEMS = [
   { href: "/admin", label: "Links", Icon: LinkIcon, match: (p: string) => p === "/admin" || p.startsWith("/admin/links") },
   { href: "/admin/campaigns", label: "Campaigns", Icon: MegaphoneIcon, match: (p: string) => p.startsWith("/admin/campaigns") },
+  { href: "/admin/reports", label: "Reports", Icon: ChartIcon, match: (p: string) => p.startsWith("/admin/reports") },
   { href: "/admin/galleries", label: "Galleries", Icon: GridIcon, match: (p: string) => p.startsWith("/admin/galleries") },
   { href: "/admin/domains", label: "Domains", Icon: GlobeIcon, match: (p: string) => p.startsWith("/admin/domains"), adminOnly: true },
   { href: "/admin/import", label: "Import", Icon: UploadIcon, match: (p: string) => p.startsWith("/admin/import"), adminOnly: true },

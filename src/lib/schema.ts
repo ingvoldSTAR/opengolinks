@@ -193,4 +193,7 @@ create unique index if not exists invitations_email_idx on invitations (lower(em
 alter table domains add column if not exists keep_path boolean not null default false;
 -- With keep_path: carry only the last part of the path (the slug), not the whole path.
 alter table domains add column if not exists keep_slug_only boolean not null default false;
+
+-- Reports look at clicks across every link in a period, so they need to find clicks by time alone.
+create index if not exists clicks_time_idx on clicks (clicked_at);
 `;
