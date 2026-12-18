@@ -46,3 +46,41 @@ function decodeKey(raw: string): string {
     return raw;
   }
 }
+
+/**
+ * Moves utm_ values out of a destination's query string, leaving the rest of the address exactly as written.
+ * Re-writing the whole query through URLSearchParams would change how other parameters are encoded
+ * (%20 becomes +, a bare flag gains an =), which can break signed or tracked links. Only values that are
+ * captured are removed, and a repeated key keeps its later copies.
+ */
+export function extractUtm(destination: string): { destination: string; utm: Utm; found: boolean } {
+  const utm: Utm = { utm_source: null, utm_medium: null, utm_campaign: null, utm_term: null, utm_content: null };
+  const unchanged = { destination, utm, found: false };
+  let url: URL;
+  try {
+    url = new URL(destination);
+  } catch {
+    return unchanged;
+  }
+  if (url.search.length <= 1) return unchanged;
+
+  const decode = decodeKey;
+
+  const kept: string[] = [];
+  let found = false;
+  for (const part of url.search.slice(1).split("&")) {
+    const eq = part.indexOf("=");
+    const key = decode(eq < 0 ? part : part.slice(0, eq));
+    const known = UTM_KEYS.find((k) => k === key);
+    const value = known && eq >= 0 ? cleanUtmValue(decode(part.slice(eq + 1))) : null;
+    if (known && value && utm[known] === null) {
+      utm[known] = value;
+      found = true;
+    } else {
+      kept.push(part);
+    }
+  }
+  if (!found) return unchanged;
+  url.search = kept.join("&"); // an empty string drops the "?"
+  return { destination: url.toString(), utm, found: true };
+}
