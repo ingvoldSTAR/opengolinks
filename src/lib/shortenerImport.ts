@@ -3,7 +3,7 @@
 
 import { CSV_MAX_ROWS, parseCsv } from "./csv";
 import { GALLERY_MARKER, stripNul, type PlanItem } from "./import";
-import { UTM_KEYS, cleanUtmValue, type Utm } from "./utm";
+import { extractUtm, type Utm } from "./utm";
 import { parseSlug, parseUrl, randomSlug } from "./validate";
 
 /** The file is read into memory, and a form post is limited in size, so both limits are checked first. The row limit is the CSV import's. */
@@ -42,7 +42,28 @@ const COLUMN_NAMES = {
 type Column = keyof typeof COLUMN_NAMES;
 
 const columnName = (raw: string) => raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+/**
+ * Whitespace, control and invisible formatting characters (zero-width, right-to-left overrides) cannot be read back from a
+ * note, and a null byte cannot be stored at all. They are written as %-codes, so "sp.ly/a b" is remembered as "sp.ly/a%20b".
+ */
+const encodeUnsafe = (s: string) => s.normalize("NFC").replace(/[\s\p{Cc}\p{Cf}]/gu, (ch) => encodeURIComponent(ch));
+/** Longest domain a cell may hold; a real host name is at most 253 characters. */
+const DOMAIN_CELL_MAX = 255;
 const looksLikeAddress = (s: string) => /^https?:\/\/\S+$/i.test(s.trim());
+
+const EARLIEST_CREATED = Date.UTC(1990, 0, 1);
+
+/**
+ * A creation date from an export as an ISO string, or null when it cannot be trusted: not a date, no four-digit year
+ * (JavaScript would read "1" as the year 2000), before 1990, or more than a day in the future. Postgres rejects
+ * years such as 0000 and +275760 outright, which would otherwise fail a whole import.
+ */
+export function parseCreatedAt(raw: string): string | null {
+  if (!/\b(?:19|20)\d{2}\b/.test(raw)) return null;
+  const ms = new Date(raw).getTime();
+  if (!Number.isFinite(ms) || ms < EARLIEST_CREATED || ms > Date.now() + 86_400_000) return null;
+  return new Date(ms).toISOString();
+}
 
 /** Host and first path part of a short address; it may be written without https://. */
 export function splitShortAddress(raw: string): { host: string; backHalf: string } | null {
@@ -58,6 +79,7 @@ export function splitShortAddress(raw: string): { host: string; backHalf: string
     } catch {
       // keep the text as written
     }
+    backHalf = stripNul(backHalf); // %00 decodes to a null byte
     return { host: url.hostname.toLowerCase().replace(/^www\./, ""), backHalf };
   } catch {
     return null;
@@ -68,7 +90,7 @@ export function splitShortAddress(raw: string): { host: string; backHalf: string
  * Reads an export. With a header row, the columns are found by name (see COLUMN_NAMES); only a destination column is required.
  * With no header row, a file of one address per line is read as a list of destinations.
  */
-export function readExport(input: string): Result<{ links: SourceLink[]; ignoredColumns: string[]; hasShortAddresses: boolean }> {
+export function readExport(input: string): Result<{ links: SourceLink[]; ignoredColumns: string[]; hasShortAddresses: boolean; unreadableDates: number }> {
   const text = stripNul(input).replace(/^﻿/, "");
   if (!text.trim()) return { ok: false, error: "There is nothing to import: the file or the pasted text is empty." };
 
@@ -96,7 +118,7 @@ export function readExport(input: string): Result<{ links: SourceLink[]; ignored
       const value = (cells[0] ?? "").trim();
       if (value) links.push({ short: null, host: null, backHalf: null, destination: value, title: null, createdAt: null, clicks: null, row: n + 1 });
     });
-    return { ok: true, links, ignoredColumns: [], hasShortAddresses: false };
+    return { ok: true, links, ignoredColumns: [], hasShortAddresses: false, unreadableDates: 0 };
   }
 
   const destIndex = find("destination");
@@ -123,15 +145,21 @@ export function readExport(input: string): Result<{ links: SourceLink[]; ignored
   const ignoredColumns = header.filter((h, i) => h && !used.has(i));
 
   const links: SourceLink[] = [];
+  let unreadableDates = 0;
   rows.slice(1).forEach((cells, n) => {
     if (cells.every((c) => c.trim() === "")) return;
     const get = (i: number) => (i >= 0 ? (cells[i] ?? "").trim() : "");
     const short = get(idx.short) || null;
     const fromShort = short ? splitShortAddress(short) : null;
     const slugColumn = get(idx.slug);
-    const domainColumn = get(idx.domain).toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
+    // Plain string methods, not a regex: ".*$" on a cell full of slashes made a hostile file take minutes.
+    let domainColumn = get(idx.domain).slice(0, DOMAIN_CELL_MAX).toLowerCase().replace(/^https?:\/\//, "");
+    const slash = domainColumn.indexOf("/");
+    if (slash >= 0) domainColumn = domainColumn.slice(0, slash);
+    domainColumn = domainColumn.replace(/^www\./, "");
     const created = get(idx.created);
-    const createdMs = created ? new Date(created).getTime() : NaN;
+    const createdAt = created ? parseCreatedAt(created) : null;
+    if (created && !createdAt) unreadableDates++;
     const clicks = Number(get(idx.clicks).replace(/[, ]/g, ""));
     links.push({
       short,
@@ -139,21 +167,27 @@ export function readExport(input: string): Result<{ links: SourceLink[]; ignored
       backHalf: slugColumn || fromShort?.backHalf || null,
       destination: get(destIndex),
       title: get(idx.title) || null,
-      createdAt: Number.isNaN(createdMs) ? null : new Date(createdMs).toISOString(),
+      createdAt,
       clicks: Number.isFinite(clicks) && clicks > 0 ? Math.floor(clicks) : null,
       row: n + 2, // the header is row 1
     });
   });
   if (links.length === 0) return { ok: false, error: "The file has a header row but no links below it." };
-  return { ok: true, links, ignoredColumns, hasShortAddresses: idx.short >= 0 || idx.slug >= 0 };
+  return { ok: true, links, ignoredColumns, hasShortAddresses: idx.short >= 0 || idx.slug >= 0, unreadableDates };
 }
 
 /* ---------- Deciding what to create ---------- */
+
+/** A link that is already here, with the address it has now, so the old-to-new list can include it. */
+export type AlreadyThere = { from: string | null; host: string; slug: string; destination: string; kept: boolean };
 
 export type Conversion = {
   create: (PlanItem & { from: string | null; renamed: boolean })[];
   skipped: { link: string; reason: string }[];
   alreadyThere: number;
+  already: AlreadyThere[];
+  /** Rows that repeat an earlier row of the same file (same old address, same destination). */
+  repeated: number;
   utmLifted: number;
   /** Links that will be given a new back-half because the old one could not be kept. */
   renamed: number;
@@ -169,8 +203,6 @@ export type ConversionOptions = {
   random?: () => string;
 };
 
-const EMPTY_UTM: Utm = { utm_source: null, utm_medium: null, utm_campaign: null, utm_term: null, utm_content: null };
-
 /** What the note on an imported link starts with, so a second run can recognise links it already brought over. */
 export function importNote(from: string | null, clicks: number | null): string {
   const base = from ? `Imported from ${from}.` : "Imported from a list of addresses.";
@@ -183,20 +215,26 @@ export function importedFrom(notes: string | null): string | null {
   return m ? m[1] : null;
 }
 
+/** A link a previous import brought over, as stored. */
+export type ExistingImport = { slug: string; destination: string };
+
 /**
  * domains: host -> id. existing: `${domainId}/${slug}` -> destination already stored.
- * existingImports: `${domainId}|${old address}` for links already brought over, so running it again does not duplicate them.
+ * existingImports: `${domainId}|${old address}` -> the links already brought over from that address. A note can be edited by any
+ * member, so a link only counts as already imported when its destination matches too.
  */
 export function planConversion(
   links: SourceLink[],
   domains: Map<string, number>,
   existing: Map<string, string>,
-  existingImports: Set<string>,
+  existingImports: Map<string, ExistingImport[]>,
   opts: ConversionOptions,
 ): Conversion {
-  const plan: Conversion = { create: [], skipped: [], alreadyThere: 0, utmLifted: 0, renamed: 0 };
+  const plan: Conversion = { create: [], skipped: [], alreadyThere: 0, already: [], repeated: 0, utmLifted: 0, renamed: 0 };
   const random = opts.random ?? (() => randomSlug(6));
   const taken = new Set(existing.keys()); // every (domain, slug) in use, including ones this run has claimed
+  const hostById = new Map([...domains].map(([host, id]) => [id, host]));
+  const seen = new Map<string, string>(); // `${domainId}|${old address}` -> destination, for rows of this file already planned
 
   for (const link of links) {
     const label = link.short ?? (link.destination.length > 60 ? link.destination.slice(0, 57) + "..." : link.destination);
@@ -206,16 +244,40 @@ export function planConversion(
       continue;
     }
 
+    // With "move utm_ values" on, the destination that gets stored is the one without them. A link stored by an earlier run may
+    // hold either form whatever the option is now, so both count as the same destination.
+    const lifted = extractUtm(dest.value);
+    const lift = opts.liftUtm && lifted.found;
+    const destination = lift ? lifted.destination : dest.value;
+    const utm: Utm = lift ? lifted.utm : { utm_source: null, utm_medium: null, utm_campaign: null, utm_term: null, utm_content: null };
+    const sameDestination = (stored: string) => stored === dest.value || stored === lifted.destination;
+
     // The old address's own domain, when it is one of yours: the address stays the same, so printed codes keep working.
     const ownDomainId = link.host ? domains.get(link.host) : undefined;
     const domainId = ownDomainId ?? opts.targetDomainId;
-    const from = link.host && link.backHalf ? `${link.host}/${link.backHalf}` : null;
-    // What the note and the old-to-new list say the link came from: the readable form, else the address as written.
-    const origin = from ?? link.short;
+    // What the note and the old-to-new list say the link came from. Characters that cannot be read back are written as %-codes.
+    const from = link.host && link.backHalf ? encodeUnsafe(`${link.host}/${link.backHalf}`) : null;
+    const origin = from ?? (link.short ? encodeUnsafe(link.short) : null);
+    const host = hostById.get(domainId) ?? "";
+    const oldBackHalf = link.backHalf ? parseSlug(link.backHalf) : null;
 
-    if (from && existingImports.has(`${domainId}|${from}`)) {
+    const markAlready = (slug: string, stored: string) => {
       plan.alreadyThere++;
-      continue;
+      plan.already.push({ from: origin, host, slug, destination: stored, kept: Boolean(oldBackHalf?.ok && oldBackHalf.value === slug) });
+    };
+
+    if (origin) {
+      const hit = existingImports.get(`${domainId}|${origin}`)?.find((e) => sameDestination(e.destination));
+      if (hit) {
+        markAlready(hit.slug, hit.destination);
+        continue;
+      }
+      const earlier = seen.get(`${domainId}|${origin}`);
+      if (earlier !== undefined) {
+        if (earlier === destination) plan.repeated++;
+        else plan.skipped.push({ link: label, reason: "the same short address appears earlier in this file with a different destination" });
+        continue;
+      }
     }
 
     const wanted = opts.keepBackHalves && link.backHalf ? parseSlug(link.backHalf) : null;
@@ -232,7 +294,7 @@ export function planConversion(
       const stored = existing.get(key);
       if (stored !== undefined) {
         if (stored === GALLERY_MARKER) plan.skipped.push({ link: label, reason: "that back-half is already used by a gallery here" });
-        else if (stored === dest.value) plan.alreadyThere++;
+        else if (sameDestination(stored)) markAlready(wanted.value, stored);
         else plan.skipped.push({ link: label, reason: "already exists here with a different destination (left untouched)" });
         continue;
       }
@@ -245,8 +307,8 @@ export function planConversion(
       if (wanted?.ok) {
         const key = `${domainId}/${wanted.value}`;
         const stored = existing.get(key);
-        if (stored !== undefined && stored === dest.value) {
-          plan.alreadyThere++;
+        if (stored !== undefined && sameDestination(stored)) {
+          markAlready(wanted.value, stored);
           continue;
         }
         if (stored === undefined && !taken.has(key)) slug = wanted.value;
@@ -266,29 +328,12 @@ export function planConversion(
       }
     }
     taken.add(`${domainId}/${slug}`);
-
-    let destination = dest.value;
-    const utm: Utm = { ...EMPTY_UTM };
-    if (opts.liftUtm) {
-      const url = new URL(destination);
-      let found = false;
-      for (const k of UTM_KEYS) {
-        const v = cleanUtmValue(url.searchParams.get(k));
-        if (v) {
-          utm[k] = v;
-          found = true;
-        }
-        url.searchParams.delete(k);
-      }
-      if (found) {
-        destination = url.toString();
-        plan.utmLifted++;
-      }
-    }
+    if (origin) seen.set(`${domainId}|${origin}`, destination);
+    if (lift) plan.utmLifted++;
 
     plan.create.push({
       domainId,
-      host: [...domains].find(([, id]) => id === domainId)?.[0] ?? "",
+      host,
       slug,
       destination,
       title: link.title?.trim() || null,

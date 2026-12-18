@@ -1,7 +1,7 @@
 import { query } from "./db";
 import { appTimezone } from "./timezone";
 import { GALLERY_MARKER } from "./import";
-import { importedFrom } from "./shortenerImport";
+import { importedFrom, parseCreatedAt, type ExistingImport } from "./shortenerImport";
 import { randomSlug } from "./validate";
 import type { Utm } from "./utm";
 import { browserFromUserAgent, languageFromAcceptLanguage, osFromUserAgent } from "./userAgent";
@@ -367,15 +367,24 @@ export async function existingLinkMap(): Promise<Map<string, string>> {
   return new Map(rows.map((r) => [r.domain_id + "/" + r.slug, r.destination_url]));
 }
 
-/** `${domainId}|${old address}` for every link a previous import brought over from another shortener, so a second run does not duplicate them. */
-export async function existingImportSet(): Promise<Set<string>> {
-  const rows = await query<{ domain_id: number; notes: string }>(`select domain_id, notes from links where notes like 'Imported from %'`);
-  const set = new Set<string>();
+/**
+ * `${domainId}|${old address}` -> the links a previous import brought over from that address, so a second run does not duplicate them.
+ * The address is read from the note, which members can edit, so the destination is kept too and has to match before a link counts.
+ */
+export async function existingImportMap(): Promise<Map<string, ExistingImport[]>> {
+  const rows = await query<{ domain_id: number; slug: string; destination_url: string; notes: string }>(
+    `select domain_id, slug, destination_url, notes from links where notes like 'Imported from %'`,
+  );
+  const map = new Map<string, ExistingImport[]>();
   for (const r of rows) {
     const from = importedFrom(r.notes);
-    if (from) set.add(r.domain_id + "|" + from);
+    if (!from) continue;
+    const key = r.domain_id + "|" + from;
+    const list = map.get(key) ?? [];
+    list.push({ slug: r.slug, destination: r.destination_url });
+    map.set(key, list);
   }
-  return set;
+  return map;
 }
 
 export type ImportRow = {
@@ -388,35 +397,38 @@ export type ImportRow = {
   utm: Utm;
 };
 
-/** Inserts in batches. Existing (domain, slug) pairs are left untouched. Returns how many were created. */
+/**
+ * Inserts every row in one statement, so a failure saves nothing instead of leaving part of the list behind. Existing
+ * (domain, slug) pairs are left untouched. Returns how many were created.
+ * Null bytes are removed and an implausible date becomes today, because Postgres refuses both and would fail the whole import.
+ */
 export async function importLinks(rows: ImportRow[]): Promise<number> {
-  const CHUNK = 100;
-  const COLS = 11;
-  let created = 0;
-  for (let i = 0; i < rows.length; i += CHUNK) {
-    const chunk = rows.slice(i, i + CHUNK);
-    const params: unknown[] = [];
-    const tuples = chunk.map((r, row) => {
-      params.push(
-        r.domainId, r.slug, r.destination, r.title, r.notes, r.createdAt,
-        r.utm.utm_source, r.utm.utm_medium, r.utm.utm_campaign, r.utm.utm_term, r.utm.utm_content,
-      );
-      const p = (n: number) => "$" + (row * COLS + n);
-      const list = Array.from({ length: COLS }, (_, k) => p(k + 1));
-      list[5] = "coalesce(" + p(6) + "::timestamptz, now())";
-      return "(" + list.join(", ") + ")";
-    });
-    const inserted = await query<{ id: number }>(
-      `insert into links (domain_id, slug, destination_url, title, notes, created_at,
-                          utm_source, utm_medium, utm_campaign, utm_term, utm_content)
-       values ` + tuples.join(", ") + `
-       on conflict (domain_id, slug) do nothing
-       returning id`,
-      params,
-    );
-    created += inserted.length;
-  }
-  return created;
+  if (rows.length === 0) return 0;
+  const text = (s: string | null) => (s === null ? null : s.replace(/\u0000/g, ""));
+  const inserted = await query<{ id: number }>(
+    `insert into links (domain_id, slug, destination_url, title, notes, created_at,
+                        utm_source, utm_medium, utm_campaign, utm_term, utm_content)
+     select d, s, u, t, n, coalesce(c, now()), us, um, uc, ut, ux
+       from unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::text[], $6::timestamptz[],
+                   $7::text[], $8::text[], $9::text[], $10::text[], $11::text[])
+            as v(d, s, u, t, n, c, us, um, uc, ut, ux)
+     on conflict (domain_id, slug) do nothing
+     returning id`,
+    [
+      rows.map((r) => r.domainId),
+      rows.map((r) => text(r.slug)),
+      rows.map((r) => text(r.destination)),
+      rows.map((r) => text(r.title)),
+      rows.map((r) => text(r.notes)),
+      rows.map((r) => (r.createdAt ? parseCreatedAt(r.createdAt) : null)),
+      rows.map((r) => text(r.utm.utm_source)),
+      rows.map((r) => text(r.utm.utm_medium)),
+      rows.map((r) => text(r.utm.utm_campaign)),
+      rows.map((r) => text(r.utm.utm_term)),
+      rows.map((r) => text(r.utm.utm_content)),
+    ],
+  );
+  return inserted.length;
 }
 
 /** Clicks per day for the last 7 days (oldest first) for each given link, for the small trend in the table. */

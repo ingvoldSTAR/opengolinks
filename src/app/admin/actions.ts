@@ -20,7 +20,7 @@ import {
   createLink,
   deleteDomain,
   deleteLink,
-  existingImportSet,
+  existingImportMap,
   existingLinkMap,
   importLinks,
   listDomains,
@@ -262,8 +262,9 @@ async function runImport(args: {
     // Without this, a database or data problem surfaces as a bare 500 and a crashed form.
     const reason = e instanceof Error ? e.message : "unknown error";
     console.error("[import] database step failed:", reason);
+    // The reason can quote a value from the data, so it stays in the log. The import is a single statement: nothing was saved.
     return {
-      error: `${lead}, but they could not be ${dryRun ? "checked" : "saved"}: ${reason.slice(0, 200)}. Links saved before the problem are kept, and running the import again is safe.`,
+      error: `${lead}, but they could not be ${dryRun ? "checked" : "saved"}. Nothing was saved, so you can run the import again. The server log has the reason.`,
     };
   }
   if (!dryRun) {
@@ -378,12 +379,13 @@ export async function importShortenerAction(_prev: State, fd: FormData): Promise
   let plan: ReturnType<typeof planConversion>;
   let created: number;
   try {
-    plan = planConversion(read.links, domains, await existingLinkMap(), await existingImportSet(), { targetDomainId: domainId, keepBackHalves, liftUtm });
+    plan = planConversion(read.links, domains, await existingLinkMap(), await existingImportMap(), { targetDomainId: domainId, keepBackHalves, liftUtm });
     created = dryRun ? plan.create.length : await importLinks(plan.create);
   } catch (e) {
     const reason = e instanceof Error ? e.message : "unknown error";
     console.error("[import] shortener import failed:", reason);
-    return { error: `The ${read.links.length} links could not be ${dryRun ? "checked" : "saved"}: ${reason.slice(0, 200)}. Links saved before the problem are kept, and running the import again is safe.` };
+    // The reason can quote a value from the file, so it stays in the log. The import is a single statement: nothing was saved.
+    return { error: `The ${read.links.length} links could not be ${dryRun ? "checked" : "saved"}. Nothing was saved, so you can run the import again. The server log has the reason.` };
   }
   if (!dryRun) {
     revalidatePath("/admin");
@@ -397,20 +399,27 @@ export async function importShortenerAction(_prev: State, fd: FormData): Promise
   if (plan.renamed) details.push(`${plan.renamed} get a new back-half, because the old one could not be kept here (taken, or it uses characters this app does not support).`);
   if (!read.hasShortAddresses) details.push("The list has no short addresses, so every link gets a new random back-half.");
   if (plan.alreadyThere) details.push(`${plan.alreadyThere} already here (skipped).`);
+  if (plan.repeated) details.push(`${plan.repeated} repeated an earlier row of this file (skipped).`);
   if (plan.utmLifted) details.push(`${plan.utmLifted} had utm_ values in the destination, moved to the campaign fields.`);
+  if (read.unreadableDates) details.push(`${read.unreadableDates} had a created date that could not be read (or was in the future), so they get today's date.`);
   if (read.ignoredColumns.length) details.push(`Columns not used: ${read.ignoredColumns.join(", ")}.`);
   for (const s of plan.skipped.slice(0, SHOW_LIMIT)) details.push(`${s.link}: skipped, ${s.reason}.`);
   if (plan.skipped.length > SHOW_LIMIT) details.push(`...and ${plan.skipped.length - SHOW_LIMIT} more skipped.`);
 
-  // The old-to-new list is what you need to replace links in documents and emails. It exists only for a real import that
-  // created something, because a preview cannot know the random back-halves it will hand out.
-  const download = dryRun || plan.create.length === 0
+  // The old-to-new list is what you need to replace links in documents and emails. It exists only for a real import, because a
+  // preview cannot know the random back-halves it will hand out. Links brought over by an earlier run are listed too, so running
+  // the same file again always gives the complete list.
+  const listed = plan.create.length + plan.already.length;
+  const download = dryRun || listed === 0
     ? undefined
     : {
         filename: "old-to-new-links.csv",
         content: toCsv(
           ["Old short link", "New short link", "Destination", "Back-half"],
-          plan.create.map((l) => [l.from ?? "", `${l.host}/${l.slug}`, l.destination, l.renamed || !l.from ? "new" : "kept"]),
+          [
+            ...plan.already.map((l) => [l.from ?? "", `${l.host}/${l.slug}`, l.destination, l.kept ? "kept" : "new"]),
+            ...plan.create.map((l) => [l.from ?? "", `${l.host}/${l.slug}`, l.destination, l.renamed || !l.from ? "new" : "kept"]),
+          ],
         ),
       };
 
